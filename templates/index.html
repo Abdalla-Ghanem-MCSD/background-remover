@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Background Remover — TransHome</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--g:#8FC63F;--g2:#76A82F;--bg:#f4f7f1;--ink:#3c3d3f;--line:#e6eade;--card:#fff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;
+       display:flex;flex-direction:column;align-items:center;padding:40px 20px}
+  .logo-wrap{display:flex;align-items:center;gap:12px;margin-bottom:30px}
+  .logo-wrap img{height:40px}
+  .logo-wrap h1{font-size:20px;font-weight:800}
+  .logo-wrap .sub{font-size:11px;color:var(--g);font-weight:600;letter-spacing:1.5px;margin-top:2px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;
+        padding:32px;width:min(620px,100%);box-shadow:0 4px 24px rgba(0,0,0,.05)}
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:40px 24px;text-align:center;
+        cursor:pointer;transition:.2s;position:relative;margin-bottom:20px}
+  .drop:hover,.drop.over{border-color:var(--g);background:rgba(143,198,63,.04)}
+  .drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+  .drop .icon{font-size:40px;margin-bottom:8px}
+  .drop .lbl{font-size:14px;font-weight:600}
+  .drop .hint{font-size:12px;color:#9aa;margin-top:5px}
+  .btn{width:100%;padding:15px;border-radius:13px;font-size:15px;font-weight:700;
+       font-family:'Sora',sans-serif;background:linear-gradient(135deg,var(--g),var(--g2));
+       color:#fff;border:none;cursor:pointer;transition:transform .15s}
+  .btn:hover{transform:translateY(-2px)} .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  /* checkerboard so transparency is visible */
+  .compare{display:none;gap:14px;margin-top:24px}
+  .pane{flex:1;text-align:center}
+  .pane .cap{font-size:11px;color:#9aa;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+  .imgbox{border:1px solid var(--line);border-radius:12px;overflow:hidden;aspect-ratio:1/1;
+          display:grid;place-items:center;
+          background-image:linear-gradient(45deg,#e9ede4 25%,transparent 25%),
+            linear-gradient(-45deg,#e9ede4 25%,transparent 25%),
+            linear-gradient(45deg,transparent 75%,#e9ede4 75%),
+            linear-gradient(-45deg,transparent 75%,#e9ede4 75%);
+          background-size:18px 18px;background-position:0 0,0 9px,9px -9px,-9px 0}
+  .imgbox img{max-width:100%;max-height:100%;display:block}
+  .dl{display:none;margin-top:20px;text-align:center}
+  .dl a{display:inline-flex;align-items:center;gap:10px;padding:13px 28px;border-radius:13px;
+        background:linear-gradient(135deg,var(--g),var(--g2));color:#fff;font-weight:700;
+        text-decoration:none;box-shadow:0 6px 20px rgba(118,168,47,.25)}
+  .status{text-align:center;font-size:13px;color:#9aa;margin-top:14px;min-height:18px}
+  .spin{display:inline-block;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+  .restart{display:block;margin:14px auto 0;font-size:13px;color:#aaa;cursor:pointer;
+           background:none;border:none;font-family:'Sora',sans-serif;text-decoration:underline}
+  .err{color:#e74c3c;font-size:13px;text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="logo-wrap">
+  <img src="/logo.png" alt="TransHome" onerror="this.style.display='none'">
+  <div><h1>Background Remover</h1><div class="sub">DROP AN IMAGE · GET A TRANSPARENT PNG</div></div>
+</div>
+
+<div class="card">
+  <div class="drop" id="drop">
+    <input type="file" id="fileInput" accept="image/*,.heic,.heif">
+    <div class="icon">🖼️</div>
+    <div class="lbl">Drop an image here</div>
+    <div class="hint">PNG · JPG · WEBP · HEIC — background removed automatically</div>
+  </div>
+  <button class="btn" id="goBtn" onclick="run()">✂️ Remove Background</button>
+
+  <div class="compare" id="compare">
+    <div class="pane"><div class="cap">Original</div><div class="imgbox"><img id="origImg"></div></div>
+    <div class="pane"><div class="cap">Result</div><div class="imgbox"><img id="outImg"></div></div>
+  </div>
+  <div class="dl" id="dl"><a id="dlLink" href="#" download>⬇ Download PNG</a>
+    <button class="restart" onclick="reset_()">← Another image</button></div>
+
+  <div class="status" id="status"></div>
+  <div class="err" id="err"></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const BASE=location.pathname.endsWith('/')?location.pathname:location.pathname+'/';
+let file=null;
+
+const drop=$('drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files[0])pick(e.dataTransfer.files[0])});
+$('fileInput').addEventListener('change',e=>{if(e.target.files[0])pick(e.target.files[0])});
+function pick(f){file=f;$('origImg').src=URL.createObjectURL(f);
+  $('compare').style.display='flex';$('outImg').src='';$('dl').style.display='none';
+  drop.querySelector('.lbl').textContent='📎 '+f.name;$('err').textContent='';}
+
+async function run(){
+  if(!file){alert('Drop an image first.');return;}
+  $('goBtn').disabled=true;$('err').textContent='';
+  $('status').innerHTML='<span class="spin">⏳</span> Removing background… (first run loads the model, ~1 min)';
+  const fd=new FormData();fd.append('file',file);
+  try{
+    const r=await fetch(BASE+'remove',{method:'POST',body:fd});
+    if(!r.ok){let m=r.status;try{m=(await r.json()).error||m}catch(e){}throw new Error(m);}
+    const blob=await r.blob();
+    const url=URL.createObjectURL(blob);
+    $('outImg').src=url;$('dlLink').href=url;
+    $('dlLink').download=(file.name.replace(/\.[^.]+$/,''))+'_no-bg.png';
+    $('dl').style.display='block';$('status').textContent='✅ Done!';
+  }catch(e){$('status').textContent='';$('err').textContent='Error: '+e.message;}
+  finally{$('goBtn').disabled=false;}
+}
+function reset_(){file=null;$('fileInput').value='';$('compare').style.display='none';
+  $('dl').style.display='none';$('status').textContent='';$('err').textContent='';
+  drop.querySelector('.lbl').textContent='Drop an image here';}
+</script>
+</body>
+</html>
